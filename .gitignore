@@ -1,0 +1,10 @@
+.DS_Store
+*.log
+*.tmp
+*.zip
+__pycache__/
+docx_media/
+gpt_image_navicat_screenshots/
+navicat_screenshots/
+result_screenshots/
+*.docx

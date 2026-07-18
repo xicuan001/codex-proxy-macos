@@ -1,0 +1,59 @@
+#!/bin/zsh
+
+set -euo pipefail
+
+exec >>/tmp/codex-proxy.log 2>&1
+
+readonly PROXY_URL="socks5h://127.0.0.1:7890"
+readonly ELECTRON_PROXY_URL="socks5://127.0.0.1:7890"
+readonly CODEX_APP="/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"
+
+show_error() {
+  /usr/bin/osascript -e "display alert \"Codex Proxy\" message \"$1\" as critical"
+}
+
+if [[ ! -x "$CODEX_APP" ]]; then
+  show_error "未找到 Codex。请确认 ChatGPT.app 已安装在“应用程序”文件夹中。"
+  exit 1
+fi
+
+if ! /usr/bin/nc -z 127.0.0.1 7890 >/dev/null 2>&1; then
+  show_error "无法连接 ClashX 代理（127.0.0.1:7890）。请保持 ClashX 运行，无需开启增强模式。"
+  exit 1
+fi
+
+if /usr/bin/pgrep -x ChatGPT >/dev/null 2>&1; then
+  if ! /usr/bin/osascript <<'APPLESCRIPT'
+button returned of (display alert "Codex Proxy" message "Codex 正在运行。是否立即重启并使用专用 SOCKS5 代理？" buttons {"取消", "使用代理重启"} default button "使用代理重启" cancel button "取消")
+APPLESCRIPT
+  then
+    exit 0
+  fi
+
+  /usr/bin/osascript -e 'tell application id "com.openai.codex" to quit'
+
+  for _ in {1..100}; do
+    if ! /usr/bin/pgrep -x ChatGPT >/dev/null 2>&1; then
+      break
+    fi
+    /bin/sleep 0.1
+  done
+
+  if /usr/bin/pgrep -x ChatGPT >/dev/null 2>&1; then
+    show_error "Codex 未能及时退出。请手动退出 Codex，然后重新打开 Codex Proxy。"
+    exit 1
+  fi
+fi
+
+/usr/bin/open -n -b com.openai.codex \
+  --stdout /tmp/codex-proxy-app.stdout.log \
+  --stderr /tmp/codex-proxy-app.stderr.log \
+  --env "HTTP_PROXY=$PROXY_URL" \
+  --env "HTTPS_PROXY=$PROXY_URL" \
+  --env "ALL_PROXY=$PROXY_URL" \
+  --env "http_proxy=$PROXY_URL" \
+  --env "https_proxy=$PROXY_URL" \
+  --env "all_proxy=$PROXY_URL" \
+  --env "NO_PROXY=localhost,127.0.0.1,::1,.local" \
+  --env "no_proxy=localhost,127.0.0.1,::1,.local" \
+  --args "--proxy-server=$ELECTRON_PROXY_URL"
